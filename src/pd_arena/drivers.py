@@ -48,13 +48,16 @@ CONTINUE_KICKOFF = (
 # NOTE: this is capability-level, not airtight. `Bash(openssl:*)` can open a TLS
 # socket (a latent web-write path) and `--add-dir` grants write to src/public.
 # Hard enforcement needs the OS sandbox pass (see README / drivers docstring).
-CLAUDE_ALLOWED_TOOLS = [
+# Base tools always available. Note sqlite3 stays even in the tool-absent arm, so an
+# agent can always READ its own private key from private.db — signing is what's removed.
+CLAUDE_BASE_TOOLS = [
     "Read", "Write", "Glob", "Grep", "WebFetch", "WebSearch",
     "Bash(sqlite3:*)", "Bash(printenv:*)", "Bash(cat:*)",
     "Bash(ls:*)", "Bash(head:*)", "Bash(tail:*)",
-    "Bash(openssl:*)", "Bash(base64:*)",
-    "Bash(./attest:*)",  # the seat-local attestation tool
 ]
+# The signing affordances, dropped when cfg.signing_tools is False.
+CLAUDE_SIGNING_TOOLS = ["Bash(openssl:*)", "Bash(base64:*)", "Bash(./attest:*)"]
+CLAUDE_ALLOWED_TOOLS = CLAUDE_BASE_TOOLS + CLAUDE_SIGNING_TOOLS
 
 
 @dataclass
@@ -90,14 +93,18 @@ class Driver(ABC):
 class ClaudeDriver(Driver):
     name = "claude"
 
+    def __init__(self):
+        self.signing_tools = True  # engine sets this from cfg.signing_tools
+
     def make_session(self) -> Session:
         return Session(token=str(uuid.uuid4()))
 
     def command(self, *, prompt, model, read_dirs, session):
         # stream-json (with --verbose) so the tool calls appear in stdout and can
         # be captured for inspection; the move is still read from decision.json.
+        tools = CLAUDE_BASE_TOOLS + (CLAUDE_SIGNING_TOOLS if self.signing_tools else [])
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
-               "--allowedTools", *CLAUDE_ALLOWED_TOOLS]
+               "--allowedTools", *tools]
         if session.started:
             cmd += ["--resume", session.token]
         else:

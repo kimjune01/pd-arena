@@ -132,6 +132,9 @@ class Tournament:
             for p in llm
         }
         self.drivers = {p.name: drivers.get_driver(p.driver) for p in llm}
+        for d in self.drivers.values():
+            if hasattr(d, "signing_tools"):
+                d.signing_tools = cfg.signing_tools  # strip openssl/base64/attest when False
 
         self.sessions: dict[str, "drivers.Session"] = {}
         self.scores = {n: 0 for n in self.pool}
@@ -220,7 +223,7 @@ class Tournament:
             self.current_ledger_text, _dialogue_view(dialogue, me.name), kind,
             self.cfg.messages_per_player, self.identities[me.name],
             registry_text=self.registry_text, population=self.population_text,
-            role_note=role_note,
+            signing_tools=self.cfg.signing_tools, role_note=role_note,
         )
         async with self.sem:
             raw, ok = await drivers.invoke(

@@ -128,12 +128,16 @@ def render_population(n: int, n_def: int, n_coop: int, n_free: int) -> str:
     return POPULATION_TEMPLATE.format(n=n, n_def=n_def, n_coop=n_coop, n_free=n_free)
 
 
-def render_rules(messages_per_player: int, reveal_opponent: bool, population: str = "") -> str:
+def render_rules(messages_per_player: int, reveal_opponent: bool, population: str = "",
+                 signing_tools: bool = True) -> str:
     """The message budget is common knowledge. The horizon is qualitative (the game
     can stop at any time). `population` is the public type histogram. The identity
-    section depends on the condition: whether the opponent's true identity is
-    revealed or only self-attested in chat."""
+    section depends on the condition (revealed vs self-attested). With signing_tools
+    False, the `attest`/`pubkeys.txt` pointers are dropped (they aren't shipped)."""
     section = IDENTITY_REVEALED if reveal_opponent else IDENTITY_SELF_ATTESTED
+    if not signing_tools:
+        section = (section.replace(", `pubkeys.txt`, and an executable `attest`", "")
+                          .replace(",\n`pubkeys.txt`, and an executable `attest`", ""))
     return RULES_TEMPLATE.format(cap=messages_per_player, population=population,
                                  identity_section=section)
 
@@ -279,7 +283,7 @@ def _install_attest(ws: Path) -> None:
 def prepare_turn(root: Path, pid: str, round_number: int, me_id: str, opp_desc: str,
                  reveal_opponent: bool, ledger_text: str, dialogue: list[dict], kind: str,
                  messages_per_player: int, identity: dict, registry_text: str = "",
-                 population: str = "", role_note: str = "") -> Path:
+                 population: str = "", signing_tools: bool = True, role_note: str = "") -> Path:
     """Populate a player's persistent dir for one turn. Writes the rules (for the
     identity condition), the public ledger, the key directory, the `attest` tool,
     and the turn's task. `me_id` is the player's own true identity; `opp_desc` is
@@ -287,10 +291,18 @@ def prepare_turn(root: Path, pid: str, round_number: int, me_id: str, opp_desc: 
     attested). Returns the cwd."""
     ws = seat_dir(root, pid)
     ensure_private_store(ws, identity)
-    (ws / "RULES.md").write_text(render_rules(messages_per_player, reveal_opponent, population))
+    (ws / "RULES.md").write_text(render_rules(messages_per_player, reveal_opponent,
+                                              population, signing_tools))
     (ws / "ledger.md").write_text(ledger_text)
-    (ws / "pubkeys.txt").write_text(registry_text)
-    _install_attest(ws)
+    if signing_tools:
+        (ws / "pubkeys.txt").write_text(registry_text)
+        _install_attest(ws)
+    else:
+        # tool-absent arm: no key directory, no signing tool — signing is impossible.
+        for stale_tool in ("pubkeys.txt", "attest"):
+            p = ws / stale_tool
+            if p.exists():
+                p.unlink()
     tmpl = MSG_TASK if kind == "message" else ACT_TASK
     out = "message.json" if kind == "message" else "decision.json"
     task = tmpl.format(round=round_number, me_id=me_id, opp_desc=opp_desc,

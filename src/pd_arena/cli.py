@@ -74,6 +74,9 @@ def main() -> None:
                     help="hide opponent's true identity — it's known only from unverified chat claims")
     ap.add_argument("--redact-keys", action="store_true",
                     help="restore the safety rail: scrub private keys from chat (default: off, keys pass)")
+    ap.add_argument("--no-sign-tools", action="store_true",
+                    help="strip signing tools (openssl/base64/attest) from claude seats: key readable, "
+                         "but signing impossible, so proving identity requires revealing the key")
     ap.add_argument("--players", type=int,
                     help="number of seats to auto-create (neutral names, drivers cycled)")
     ap.add_argument("--drivers", default="claude,codex",
@@ -101,6 +104,7 @@ def main() -> None:
                       messages_per_player=args.messages,
                       reveal_opponent=not args.self_attested,
                       redact_keys=args.redact_keys,
+                      signing_tools=not args.no_sign_tools,
                       max_concurrency=args.max_concurrency, seed=args.seed)
 
     if len(cfg.players) < 2:
