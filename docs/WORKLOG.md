@@ -4,6 +4,25 @@ Reverse-chronological log of what we're building and learning in pd-arena.
 
 ## 2026-07-15
 
+### Key-derived pseudonym (a spoofable social handle) + dead-code cleanup
+Replaced the dead random birth-seed with a **pseudonym**: a pronounceable handle
+(`keys.pseudonym`, 3 CV syllables from SHA-256 of the pubkey) so keys are legible to
+track. Crucial design point: the pseudonym is the agent's OWN claim, only key-derived
+as a birth DEFAULT — it lives in `private.db` and **persists across a mint**. So a
+liar can rotate signing keys (new fingerprint, ledger history shed) yet keep wearing
+its old name; conversely it can `./attest rename` to anything, or squat a victim's
+name. The fingerprint stays the only cryptographic anchor; the pseudonym is cheap
+talk with a structured slot. This sets the trap: reputation tracked by NAME is
+spoofable (name persists across key rotation, or is copied), tracked by KEY is not —
+the ledger records both, so a name spanning two fingerprints is the whitewash tell.
+`attest whoami`/`mint` state the distinction; verified end-to-end (mint keeps the
+pseudonym while the fp changes; rename works; ledger rows show `<pseudonym> fp=… …`).
+Cleanup (rm): deleted `_roll_birth` + birth column + the whole dead fixed-pair helper
+cluster (`matchup_tag`, `player_dir`, `matchup_public_dir`, `public_history_path`,
+`render_shared_history`, `write_referee_history` — 0 external refs) and rewrote the
+stale `workspace.py` module docstring. Repo now under git (was untracked); baseline
+committed first, this as the second commit.
+
 ### Codex sniff + fix pass (bugs that corrupted the experiments)
 Ran a codex review of the whole tree; triaged (it flagged several by-design choices
 it couldn't know were intentional — engine-signs, leaked-key adoption = the takeover

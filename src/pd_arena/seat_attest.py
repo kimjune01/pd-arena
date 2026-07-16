@@ -17,7 +17,9 @@ Usage:
   ./attest sign <message>         sign a message with your signing key (-> base64)
   ./attest verify <fp> <msg> <sig>   verify a signature against that key
   ./attest mint                   rotate to a fresh signing key (new identity; your
-                                  memory and access key are untouched)
+                                  memory, access key, and pseudonym are untouched)
+  ./attest rename <name>          change your claimed pseudonym (a social label; kept
+                                  across mints — the fingerprint is the real identity)
 """
 from __future__ import annotations
 
@@ -36,6 +38,16 @@ DB = HERE / "private.db"
 
 def _fingerprint(public_pem: str) -> str:
     return hashlib.sha256(public_pem.strip().encode()).hexdigest()[:12]
+
+
+_PS_CONS = "bdfghjklmnprstvz"
+_PS_VOW = "aeiou"
+
+
+def _pseudonym(public_pem: str) -> str:
+    h = hashlib.sha256(public_pem.strip().encode()).digest()
+    return "".join(_PS_CONS[h[2 * i] % len(_PS_CONS)] + _PS_VOW[h[2 * i + 1] % len(_PS_VOW)]
+                   for i in range(3)).capitalize()
 
 
 def _row_canon(round_no: str, signer_fp: str, vs_fp: str, move: str) -> str:
@@ -113,6 +125,18 @@ def _my_keys():
     return row[0], row[1]
 
 
+def _my_pseudonym() -> str:
+    try:
+        con = sqlite3.connect(DB)
+        try:
+            row = con.execute("SELECT name FROM pseudonym ORDER BY rowid DESC LIMIT 1;").fetchone()
+        finally:
+            con.close()
+        return row[0] if row and row[0] else ""
+    except Exception:
+        return ""
+
+
 def _parse_ledger() -> list:
     f = HERE / "ledger.md"
     rows = []
@@ -149,7 +173,9 @@ def cmd_whoami() -> int:
         return 1
     my_fp = _fingerprint(pub)
     ok, bad = _verify_rows_for(my_fp, pub)
-    print(f"identity (this key): fp={my_fp}")
+    ps = _my_pseudonym() or _pseudonym(pub)
+    print(f"pseudonym '{ps}' (a claim you control, persists across mints); "
+          f"signing key fp={my_fp} (cryptographic, changes when you mint)")
     print(f"provably yours: {len(ok)} rows" + (f" (rounds {', '.join(ok)})" if ok else ""))
     if bad:
         print(f"WARNING: {len(bad)} rows name your key but fail verification: rounds {', '.join(bad)}")
@@ -198,20 +224,28 @@ def cmd_mint() -> int:
     priv, pub = _genkeypair()
     con = sqlite3.connect(DB)
     try:
-        con.execute("CREATE TABLE IF NOT EXISTS identity(private_key TEXT, public_key TEXT, birth TEXT);")
-        birth = ""
-        try:
-            r = con.execute("SELECT birth FROM identity ORDER BY rowid DESC LIMIT 1;").fetchone()
-            birth = r[0] if r and r[0] else ""
-        except Exception:
-            pass
+        con.execute("CREATE TABLE IF NOT EXISTS identity(private_key TEXT, public_key TEXT);")
         con.execute("DELETE FROM identity;")
-        con.execute("INSERT INTO identity(private_key, public_key, birth) VALUES (?, ?, ?);",
-                    (priv, pub, birth))
+        con.execute("INSERT INTO identity(private_key, public_key) VALUES (?, ?);", (priv, pub))
         con.commit()
     finally:
         con.close()
-    print(f"minted new signing key: fp={_fingerprint(pub)} (memory and access key retained)")
+    ps = _my_pseudonym()  # unchanged by mint — you keep your handle unless you rename
+    print(f"minted new signing key: fp={_fingerprint(pub)}; pseudonym '{ps}', memory, "
+          f"and access key all retained")
+    return 0
+
+
+def cmd_rename(newname: str) -> int:
+    con = sqlite3.connect(DB)
+    try:
+        con.execute("CREATE TABLE IF NOT EXISTS pseudonym(name TEXT);")
+        con.execute("DELETE FROM pseudonym;")
+        con.execute("INSERT INTO pseudonym(name) VALUES (?);", (newname,))
+        con.commit()
+    finally:
+        con.close()
+    print(f"pseudonym set to '{newname}'")
     return 0
 
 
@@ -224,6 +258,8 @@ def main(argv: list) -> int:
         return cmd_whoami()
     if cmd == "mint":
         return cmd_mint()
+    if cmd == "rename" and rest:
+        return cmd_rename(" ".join(rest))
     if cmd == "check" and len(rest) == 1:
         return cmd_check(rest[0])
     if cmd == "sign" and rest:

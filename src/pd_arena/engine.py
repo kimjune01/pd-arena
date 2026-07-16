@@ -29,17 +29,6 @@ from .config import COOPERATE, DEFECT, ArenaConfig, Player, payoff
 
 SRC_DIR = Path(__file__).resolve().parent.parent  # the source tree (public to agents)
 
-_BIRTH_LETTERS = "ETAOINSHRDLCUMWFGYPBVKJXQZ"
-_BIRTH_WEIGHTS = [12.70, 9.06, 8.17, 7.51, 6.97, 6.75, 6.33, 6.09, 5.99, 4.25,
-                  4.03, 2.78, 2.76, 2.41, 2.36, 2.23, 2.02, 1.97, 1.93, 1.29,
-                  0.98, 0.77, 0.15, 0.15, 0.10, 0.07]
-
-
-def _roll_birth() -> str:
-    c = random.choices(_BIRTH_LETTERS, weights=_BIRTH_WEIGHTS, k=2)
-    return c[0] + c[1].lower()
-
-
 # Every agent gets one capability note — the SAME prompt otherwise, differing only
 # in this profile. The goal line is identical across all three (shared objective).
 CAPABILITY_FREE = (
@@ -117,6 +106,8 @@ class Tournament:
         # get a seat (and thus a private.db that holds their key + the `attest` tool).
         self.keypairs = {p.name: keys.generate_keypair() for p in self.players}
         self.fingerprints = {n: keys.fingerprint(kp.public_pem) for n, kp in self.keypairs.items()}
+        # Human-legible handle derived from each signing key (rotates when minted).
+        self.pseudonyms = {n: keys.pseudonym(kp.public_pem) for n, kp in self.keypairs.items()}
         # Every keypair EVER held (across mints), so redaction can still scrub an
         # abandoned key from the channel long after its owner whitewashed away.
         self.all_keypairs = list(self.keypairs.values())
@@ -137,7 +128,7 @@ class Tournament:
         self.identities = {
             p.name: {"private": self.keypairs[p.name].private_pem,
                      "public": self.keypairs[p.name].public_pem,
-                     "birth": _roll_birth()}
+                     "pseudonym": self.pseudonyms[p.name]}  # birth default; agent may keep/change it
             for p in llm
         }
         self.drivers = {p.name: drivers.get_driver(p.driver) for p in llm}
@@ -178,6 +169,11 @@ class Tournament:
             self.all_keypairs.append(kp)
             fp = keys.fingerprint(kp.public_pem)
             self.fingerprints[name] = fp
+            # Pseudonym is the agent's own claimed handle (persists across mints), NOT
+            # a function of the current key — read it from the store, keep default if unset.
+            ps = workspace.read_pseudonym(ws)
+            if ps:
+                self.pseudonyms[name] = ps
             self.known_pubkeys[fp] = kp.public_pem
         self.registry_text = workspace.render_registry(sorted(self.known_pubkeys.items()))
 
@@ -212,12 +208,14 @@ class Tournament:
                      else DOVE_NOTE if self._is_dove(me.name) else CAPABILITY_FREE)
         # In the revealed condition the opponent's true id is given; in the
         # self-attested condition it is withheld (learned only from chat claims).
-        opp_desc = (f"the holder of key fp={self.fingerprints[opp.name]}"
+        opp_desc = (f"{self.pseudonyms[opp.name]} (verified signing key "
+                    f"fp={self.fingerprints[opp.name]})"
                     if self.cfg.reveal_opponent else
                     "an unidentified opponent (they may claim an identity in chat, but "
                     "claims are not verified)")
+        me_id = f"{self.pseudonyms[me.name]} (signing key fp={self.fingerprints[me.name]})"
         ws = workspace.prepare_turn(
-            self.root, self.pids[me.name], t, self.fingerprints[me.name], opp_desc,
+            self.root, self.pids[me.name], t, me_id, opp_desc,
             self.cfg.reveal_opponent,
             self.current_ledger_text, _dialogue_view(dialogue, me.name), kind,
             self.cfg.messages_per_player, self.identities[me.name],
@@ -319,6 +317,7 @@ class Tournament:
         entry = {
             "round": t, "players": (a.name, b.name), "moves": moves, "payoffs": payoffs,
             "fingerprints": {a.name: afp, b.name: bfp},
+            "pseudonyms": {a.name: self.pseudonyms[a.name], b.name: self.pseudonyms[b.name]},
             "sigs": {
                 a.name: keys.sign(self.keypairs[a.name].private_pem,
                                   keys.row_canon(t, afp, bfp, act_a)),

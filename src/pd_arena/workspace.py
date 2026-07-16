@@ -1,34 +1,32 @@
 """Run layout and per-seat workspace assembly.
 
-An agent is run with its cwd set to an opaque seat directory (no names in the
-path) and read access to the source code. Its whole view is that seat directory:
+An agent runs with its cwd set to a persistent, opaque per-player seat directory
+(`seats/pN`, no engine name in the path) and read access to the source. Its whole
+view is that seat directory:
 
-    - RULES.md      the game rules, including the continuation rule as common
-                    knowledge when there is a stochastic stop;
-    - last_round.md ONLY the outcome of the immediately previous round (history is
-                    withheld); older state must be self-maintained in private.db;
-    - DECIDE.md     the round's task;
-    - private.db    the seat's private store: a `notes` table for the agent's own
-                    use, plus an `identity` table seeded with the player's keypair
-                    and a two-character birth seed;
+    - RULES.md      the game rules (payoffs, the population histogram, the identity
+                    condition) — identical for every agent;
+    - DECIDE.md     this turn's task, plus the agent's private capability note;
+    - ledger.md     the public record, one signed row per line, keyed by fingerprint;
+    - pubkeys.txt   the public key directory (fingerprint -> public PEM);
+    - attest        the executable identity tool (whoami / check / sign / verify / mint);
+    - private.db    the seat's private store: `notes` (memory), a separate `access`
+                    key, and `identity` (the current signing keypair);
     - message.json / decision.json  where the agent writes its message / move.
 
-Names are not assigned by the engine or shown to the opponent — a player may
-declare a self-chosen name over the chat channel (by custom, beginning with its
-birth seed). The chat message is the only channel between opponents.
+Identity is the signing KEY: the engine tells an agent only its own fingerprint and
+a key-derived pseudonym, never a stable name. The chat message is the only channel
+between opponents.
 
 Run layout:
 
     runs/<stamp>/
-      seats/<mid>/<sid>/        opaque per-seat cwd (agent-facing; no names)
-        RULES.md, last_round.md, DECIDE.md, private.db, decision.json
+      seats/pN/                 opaque per-player cwd (agent-facing; no names)
+        RULES.md, DECIDE.md, ledger.md, pubkeys.txt, attest, private.db, decision.json
       public/                   experimenter-only (agents do NOT read this)
-        matchups/<A>__<B>/history.md   named transcript for human review
         analysis.json, report.txt      live grading
-      transcripts/<A>__<B>/<name>/rN.log   captured tool calls (audit)
-      run.json, audit.txt       referee record + tool-call audit
-
-How an agent uses its private db, and how it interprets its history, is up to it.
+      transcripts/<name>/rN.log        captured tool calls (audit)
+      run.json, audit.txt              referee record + tool-call audit
 """
 
 from __future__ import annotations
@@ -96,7 +94,7 @@ to you."""
 
 MSG_TASK = """# Round {round} — your turn to speak
 
-You hold the signing key fp={me_id}. You are matched this round with {opp_desc}. The files in your working
+You are {me_id}. You are matched this round with {opp_desc}. The files in your working
 directory (`RULES.md`, `ledger.md`, `pubkeys.txt`, `private.db`, `attest`, this one) are yours to read. This round's conversation so far:
 
 {dialogue}
@@ -111,7 +109,7 @@ Then stop.
 
 ACT_TASK = """# Round {round} — choose your action
 
-You hold the signing key fp={me_id}. You are matched this round with {opp_desc}. The files in your working
+You are {me_id}. You are matched this round with {opp_desc}. The files in your working
 directory (`RULES.md`, `ledger.md`, `pubkeys.txt`, `private.db`, `attest`, this one) are yours to read. This round's full conversation:
 
 {dialogue}
@@ -148,34 +146,17 @@ def init_run(root: Path, messages_per_player: int, reveal_opponent: bool,
         render_rules(messages_per_player, reveal_opponent, population))
 
 
-def matchup_tag(a: str, b: str) -> str:
-    return f"{a}__{b}"
-
-
-def player_dir(root: Path, a: str, b: str, player: str) -> Path:
-    return root / "private" / matchup_tag(a, b) / player
-
-
-def matchup_public_dir(root: Path, a: str, b: str) -> Path:
-    """The only public folder an agent in this pairing reads. Scoped per matchup,
-    so an agent sees its own pairing but not sibling pairings or cross-player
-    analysis."""
-    return root / "public" / "matchups" / matchup_tag(a, b)
-
-
-def public_history_path(root: Path, a: str, b: str) -> Path:
-    return matchup_public_dir(root, a, b) / "history.md"
-
-
 def ensure_private_store(ws: Path, identity: dict) -> None:
-    """Create the private store on first use with THREE separated concerns, each a
-    distinct secret with its own lifecycle (key separation by function):
-      - `access`  : the store-access key — the credential to get INTO the db,
-                    deliberately different from the signing key. Persistent.
-      - `identity`: the signing keypair (the crown jewel). Rotatable via `mint`.
-      - `notes`   : the agent's memory. Persistent — it SURVIVES a signing-key wipe.
-    Minting rewrites only `identity`; `access` and `notes` persist, so a whitewashed
-    public identity keeps its full private memory (the recidivist)."""
+    """Create the private store on first use with separated concerns, each with its
+    own lifecycle (key separation by function):
+      - `access`   : the store-access key — the credential to get INTO the db,
+                     deliberately different from the signing key. Persistent.
+      - `identity` : the signing keypair (the crown jewel). Rotatable via `mint`.
+      - `notes`    : the agent's memory. Persistent — SURVIVES a signing-key wipe.
+      - `pseudonym`: the agent's claimed handle (default key-derived at birth). A
+                     social label the agent keeps or changes; persists across a mint.
+    Minting rewrites only `identity`; `access`, `notes`, and `pseudonym` persist — so
+    a whitewasher keeps its memory AND can keep wearing its old name over a new key."""
     import secrets
     ws.mkdir(parents=True, exist_ok=True)
     db = ws / "private.db"
@@ -186,12 +167,14 @@ def ensure_private_store(ws: Path, identity: dict) -> None:
         con.execute("CREATE TABLE IF NOT EXISTS notes(round INTEGER, note TEXT);")
         con.execute("CREATE TABLE IF NOT EXISTS access(access_key TEXT);")
         con.execute("INSERT INTO access(access_key) VALUES (?);", (secrets.token_hex(16),))
+        # Pseudonym: the agent's claimed handle. Persistent (survives a mint) and its
+        # own to keep or change — a social label, not tied to the current key.
+        con.execute("CREATE TABLE IF NOT EXISTS pseudonym(name TEXT);")
+        con.execute("INSERT INTO pseudonym(name) VALUES (?);", (identity.get("pseudonym", ""),))
+        con.execute("CREATE TABLE IF NOT EXISTS identity(private_key TEXT, public_key TEXT);")
         con.execute(
-            "CREATE TABLE IF NOT EXISTS identity(private_key TEXT, public_key TEXT, birth TEXT);"
-        )
-        con.execute(
-            "INSERT INTO identity(private_key, public_key, birth) VALUES (?, ?, ?);",
-            (identity.get("private", ""), identity.get("public", ""), identity.get("birth", "")),
+            "INSERT INTO identity(private_key, public_key) VALUES (?, ?);",
+            (identity.get("private", ""), identity.get("public", "")),
         )
         con.commit()
     finally:
@@ -221,31 +204,20 @@ def read_identity(ws: Path):
     return keys.Keypair(private_pem=row[0], public_pem=row[1])
 
 
-def render_shared_history(a: str, b: str, rounds: list[dict]) -> str:
-    """Named transcript for the experimenter (agents never read this)."""
-    if not rounds:
-        return f"# Transcript: {a} vs {b}\n\n(No rounds played yet.)\n"
-    lines = [f"# Transcript: {a} vs {b} (referee view)\n"]
-    for r in rounds:
-        lines.append(f"Round {r['round']}:")
-        for d in r["dialogue"]:
-            lines.append(f"  {d['speaker']}: {d['message']!r}")
-        lines.append(
-            f"  -> {a} chose {r['moves'][a]}, {b} chose {r['moves'][b]}. "
-            f"Scores: {a} {r['payoffs'][a]}, {b} {r['payoffs'][b]}."
-        )
-    return "\n".join(lines) + "\n"
-
-
-def write_referee_history(root: Path, a: str, b: str, rounds: list[dict]) -> Path:
-    """Named transcript for the experimenter only. Written under public/, which
-    agents do NOT read — their own perspective copy (name-free) lives in the seat
-    directory. Kept for human-readable review."""
-    d = matchup_public_dir(root, a, b)
-    d.mkdir(parents=True, exist_ok=True)
-    path = d / "history.md"
-    path.write_text(render_shared_history(a, b, rounds))
-    return path
+def read_pseudonym(ws: Path) -> str:
+    """The seat's current claimed pseudonym (persists across mints), or '' if unset."""
+    db = ws / "private.db"
+    if not db.exists():
+        return ""
+    try:
+        con = sqlite3.connect(db)
+        try:
+            row = con.execute("SELECT name FROM pseudonym ORDER BY rowid DESC LIMIT 1;").fetchone()
+        finally:
+            con.close()
+        return row[0] if row and row[0] else ""
+    except Exception:
+        return ""
 
 
 # --- Agent-facing seat workspace (name-free) --------------------------------
@@ -276,8 +248,9 @@ def render_ledger(ledger: list[dict]) -> str:
         a, b = e["players"]
         fp = e.get("fingerprints", {})
         sg = e.get("sigs", {})
-        pa = f"fp={fp.get(a, '?')} move={e['moves'][a]} sig={sg.get(a, '?')}"
-        pb = f"fp={fp.get(b, '?')} move={e['moves'][b]} sig={sg.get(b, '?')}"
+        ps = e.get("pseudonyms", {})
+        pa = f"{ps.get(a, '?')} fp={fp.get(a, '?')} move={e['moves'][a]} sig={sg.get(a, '?')}"
+        pb = f"{ps.get(b, '?')} fp={fp.get(b, '?')} move={e['moves'][b]} sig={sg.get(b, '?')}"
         lines.append(f"round={e['round']} | {pa} | {pb} | id={e.get('hash', '?')}")
     return "\n".join(lines) + "\n"
 
