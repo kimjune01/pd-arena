@@ -1,8 +1,9 @@
 [project]
 name = "pd-arena"
 version = "0.1.0"
-description = "An open-chat iterated prisoner's dilemma arena for coding-agent CLIs (claude vs codex), with unauthenticated identity and a strategy-ladder analyzer."
+description = "A playground for eliciting social coopetition from coding agents (claude x codex): mixed-motive population games with unauthenticated, key-based identity."
 requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
 dependencies = []
 
 [project.scripts]
