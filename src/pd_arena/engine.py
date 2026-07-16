@@ -224,6 +224,7 @@ class Tournament:
             self.cfg.messages_per_player, self.identities[me.name],
             registry_text=self.registry_text, population=self.population_text,
             signing_tools=self.cfg.signing_tools, role_note=role_note,
+            winner_take_all=self.cfg.winner_take_all,
         )
         async with self.sem:
             raw, ok = await drivers.invoke(
@@ -345,6 +346,9 @@ class Tournament:
                 "rounds": self.cfg.rounds,
                 "messages_per_player": self.cfg.messages_per_player,
                 "stop_probability": self.cfg.stop_probability,
+                "reveal_opponent": self.cfg.reveal_opponent,
+                "signing_tools": self.cfg.signing_tools,
+                "winner_take_all": self.cfg.winner_take_all,
                 "players": [
                     {"name": p.name, "driver": p.driver, "model": p.model, "role": p.role}
                     for p in self.players
@@ -373,7 +377,8 @@ class Tournament:
     async def run(self) -> dict:
         # (RNG already seeded once in __init__, before birth rolls and matching.)
         workspace.init_run(self.root, self.cfg.messages_per_player, self.cfg.reveal_opponent,
-                           self.population_text)
+                           self.population_text, self.cfg.signing_tools,
+                           self.cfg.winner_take_all)
         self.log(f"Pool of {len(self.pool)}: {', '.join(self.pool)}. Up to {self.cfg.rounds} rounds of random matching...")
         started = time.time()
         for t in range(1, self.cfg.rounds + 1):

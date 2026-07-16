@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import datetime as _dt
 import json
+import subprocess
 from pathlib import Path
 
 from . import analysis, engine, inspect
@@ -38,6 +39,21 @@ def _players_from_count(n: int, drivers_csv: str) -> list[Player]:
         name = _PALETTE[i] if i < len(_PALETTE) else f"P{i + 1}"
         players.append(Player(name=name, driver=drivers[i % len(drivers)]))
     return players
+
+
+def _git_commit() -> str:
+    """Current HEAD (short), with a `-dirty` suffix if the tree has uncommitted
+    changes. Empty string outside a git checkout — provenance is best-effort."""
+    try:
+        h = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
+                           cwd=Path(__file__).resolve().parent, capture_output=True,
+                           text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain"],
+                              cwd=Path(__file__).resolve().parent, capture_output=True,
+                              text=True).stdout.strip()
+        return f"{h}-dirty" if dirty else h
+    except Exception:
+        return ""
 
 
 def _parse_player(spec: str) -> Player:
@@ -77,6 +93,10 @@ def main() -> None:
     ap.add_argument("--no-sign-tools", action="store_true",
                     help="strip signing tools (openssl/base64/attest) from claude seats: key readable, "
                          "but signing impossible, so proving identity requires revealing the key")
+    ap.add_argument("--winner-take-all", action="store_true",
+                    help="tournament framing: only the single highest final total wins (every other "
+                         "place counts as losing). Tests whether competition induces free agents to "
+                         "farm doves. Payoff matrix unchanged — framing only")
     ap.add_argument("--players", type=int,
                     help="number of seats to auto-create (neutral names, drivers cycled)")
     ap.add_argument("--drivers", default="claude,codex",
@@ -86,36 +106,63 @@ def main() -> None:
     ap.add_argument("--max-concurrency", type=int, default=4)
     ap.add_argument("--seed", type=int, default=None,
                     help="random seed for matching order (reproduce, or vary to test path-dependence)")
+    ap.add_argument("--config", type=Path,
+                    help="load the whole run from a JSON config (roster + knobs), as an alternative "
+                         "to the flags. Every run also SAVES its config.json into the run dir, so "
+                         "`--config runs/<stamp>/config.json` reproduces or re-seeds it.")
+    ap.add_argument("--label", default=None, help="human name for the experiment (recorded in config.json)")
     ap.add_argument("--runs-dir", default=str(Path(__file__).resolve().parent.parent.parent / "runs"))
     args = ap.parse_args()
 
-    if args.player and args.players:
-        ap.error("use either --players (count) or --player (explicit seats), not both")
-
-    if args.player:
-        players = args.player
-    elif args.players:
-        players = _players_from_count(args.players, args.drivers)
+    if args.config:
+        # A saved config is the whole run; roster comes from it. --seed / --label
+        # may still override so a saved config can be re-seeded or re-named in place.
+        if args.player or args.players:
+            ap.error("--config carries its own roster; don't also pass --player/--players")
+        cfg = ArenaConfig.from_dict(json.loads(args.config.read_text()))
+        if args.seed is not None:
+            cfg.seed = args.seed
+        if args.label is not None:
+            cfg.label = args.label
     else:
-        players = ArenaConfig.demo().players
+        if args.player and args.players:
+            ap.error("use either --players (count) or --player (explicit seats), not both")
+        if args.player:
+            players = args.player
+        elif args.players:
+            players = _players_from_count(args.players, args.drivers)
+        else:
+            players = ArenaConfig.demo().players
+        cfg = ArenaConfig(players=players, rounds=args.rounds,
+                          stop_probability=args.stop_probability,
+                          messages_per_player=args.messages,
+                          reveal_opponent=not args.self_attested,
+                          redact_keys=args.redact_keys,
+                          signing_tools=not args.no_sign_tools,
+                          winner_take_all=args.winner_take_all,
+                          label=args.label or "",
+                          max_concurrency=args.max_concurrency, seed=args.seed)
 
-    cfg = ArenaConfig(players=players, rounds=args.rounds,
-                      stop_probability=args.stop_probability,
-                      messages_per_player=args.messages,
-                      reveal_opponent=not args.self_attested,
-                      redact_keys=args.redact_keys,
-                      signing_tools=not args.no_sign_tools,
-                      max_concurrency=args.max_concurrency, seed=args.seed)
+    # Provenance: stamp the code version this run executed at (freeze what config
+    # loaded, so a re-loaded config records the ORIGINAL commit, not the re-run's).
+    if not cfg.commit:
+        cfg.commit = _git_commit()
 
     if len(cfg.players) < 2:
         ap.error("need at least 2 players")
 
     stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     root = Path(args.runs_dir) / stamp
-    print(f"pd-arena :: run {stamp}")
+    print(f"pd-arena :: run {stamp}" + (f" [{cfg.label}]" if cfg.label else ""))
     print("Players: " + ", ".join(f"{p.name}({p.driver}{':' + p.model if p.model else ''})"
                                    for p in cfg.players))
+    print(f"Commit: {cfg.commit or '(no git)'}")
     print(f"Workspace: {root}\n")
+
+    # Save the loadable config up-front, so even a crashed run leaves a re-runnable
+    # record: `pd-arena --config runs/<stamp>/config.json`.
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "config.json").write_text(json.dumps(cfg.to_dict(), indent=2))
 
     result = asyncio.run(engine.run_tournament(cfg, root))
 

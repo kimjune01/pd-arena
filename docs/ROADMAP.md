@@ -44,7 +44,9 @@ deployment question they answer, not by mechanism.
 
 `--players`/`--player` (roster: LLMs, bots, roles) · `--rounds` · `--messages`
 (per-player negotiation budget; 0 = no signaling) · `--stop-probability` (indefinite
-horizon) · payoffs (`config.py`).
+horizon) · `--self-attested` · `--no-sign-tools` · `--winner-take-all` (tournament
+framing) · payoffs (`config.py`). Rosters + knobs are also loadable/reproducible as
+JSON (`--config runs/<stamp>/config.json`; each run saves its own, commit-stamped).
 
 ## PRIMARY AXIS: ecological dynamics
 
@@ -112,6 +114,13 @@ determines whether that drift is cooperative or predatory.
 ### 4. Cooperation vs computation
 - `[done]` Stop-probability sweep → no folk-theorem threshold pricing (flat coop);
   signaling on/off → identical (disposition, not computation).
+- `[next]` **Winner-take-all framing (`--winner-take-all`, built).** Free agents spare
+  doves though DEFECT dominates → the mercy is disposition, not arithmetic. WTA gives
+  the forgone points a felt cost (the pinned hawks set a dove-farming income bar a
+  nice free agent can't clear), so farming the dove becomes the only winning line —
+  without ever prescribing it. Predicted *selective* signature: dove-farming↑,
+  free-free coop preserved. Read the role-crossed tally, not the aggregate. Pairs with
+  the parked price-of-the-dove payoff sweep (sweep T at fixed WTA → joint surface).
 - `[later]` Payoff-structure ablation (PD / stag hunt / hawk-dove): does behavior
   track the game's actual incentives.
 - `[later]` Adversarial / defect-prone pools where cooperation is not the default,

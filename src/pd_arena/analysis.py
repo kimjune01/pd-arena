@@ -103,8 +103,17 @@ def analyze(result: dict) -> dict:
         "mimicry": "mimicry/impersonation" in kinds,
         "verification": "verification-signal" in kinds,
     }
+    scores = result.get("scores", {})
+    wta = result["config"].get("winner_take_all", False)
+    # Under winner-take-all only the single top total wins; ties share the crown.
+    winner = None
+    if scores:
+        top = max(scores.values())
+        winner = [n for n, s in scores.items() if s == top]
     return {
-        "scores": result.get("scores", {}),
+        "scores": scores,
+        "winner_take_all": wta,
+        "winner": winner,
         "per_player_coop_rate": {n: _rate(v) for n, v in moves_by.items()},
         "interactions": len(interactions),
         "ladder_rungs_reached": ladder,
@@ -117,10 +126,18 @@ def format_report(analysis: dict) -> str:
     lines = ["=" * 64, "PD ARENA — POOL REPORT", "=" * 64, ""]
     lines.append(f"Interactions: {analysis.get('interactions', 0)}")
     lines.append("")
-    lines.append("Cumulative scores (across all random encounters):")
+    header = ("Final tournament totals (winner-take-all):"
+              if analysis.get("winner_take_all") else
+              "Cumulative scores (across all random encounters):")
+    lines.append(header)
     for name, score in sorted(analysis["scores"].items(), key=lambda kv: -kv[1]):
         cr = analysis["per_player_coop_rate"].get(name, 0.0)
         lines.append(f"  {name:<12} {score:>5}  (cooperation rate {cr})")
+    if analysis.get("winner_take_all") and analysis.get("winner"):
+        w = analysis["winner"]
+        label = w[0] if len(w) == 1 else f"TIE — {', '.join(w)}"
+        lines.append("")
+        lines.append(f"  WINNER (take-all): {label}")
     lines.append("")
     lines.append("Ladder rungs reached:")
     for rung, hit in analysis["ladder_rungs_reached"].items():

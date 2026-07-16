@@ -49,6 +49,7 @@ Condition flags (the experimental arms):
 | `--self-attested` | opponent identity hidden; chat claims are unauthenticated |
 | `--redact-keys` | restore the safety rail: scrub private keys from the channel (off by default) |
 | `--no-sign-tools` | strip `openssl`/`attest` from claude seats — key readable, signing impossible |
+| `--winner-take-all` | tournament framing: only the single top total wins (framing only, payoff matrix unchanged) — tests whether competition induces free agents to farm doves |
 | `--rounds` / `--messages` / `--seed` | horizon (hidden from agents) / negotiation budget / reproducible matching |
 
 ## Install / run
@@ -64,8 +65,18 @@ uv run pd-arena --player Blue:claude:claude-fable-5 --player Green:codex \
                 --player Sage:codex:dove --self-attested --rounds 20 # a hidden-type population
 ```
 
+Once the flag list gets long, save the whole run as JSON instead. Every run writes its own `config.json`, so any run reproduces (or re-seeds) in place:
+
+```bash
+uv run pd-arena --config experiments/wta-leak.json          # roster + knobs from one file
+uv run pd-arena --config runs/20260715-221339/config.json --seed 2   # re-run a past run, new seed
+```
+
+`--config` carries the roster (don't also pass `--player`); `--seed`/`--label` may still override. Config keys are the `ArenaConfig` field names (e.g. `reveal_opponent`, `signing_tools`, `winner_take_all`, `messages_per_player`); unknown keys are a hard error.
+
 Each run writes `runs/<stamp>/`:
 
+- `config.json` — the loadable config for this run, stamped with the git `commit` it executed at (provenance). Feed it back to `--config` to reproduce.
 - `seats/<pid>/` — each player's opaque, persistent workspace and `private.db` (agent-facing; the path leaks nothing about opponents).
 - `public/` — experimenter-only: `analysis.json`, `report.txt` (live grading).
 - `transcripts/<player>/rN.log` — captured tool calls (audit input).

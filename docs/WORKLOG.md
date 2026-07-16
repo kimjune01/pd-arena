@@ -4,6 +4,46 @@ Reverse-chronological log of what we're building and learning in pd-arena.
 
 ## 2026-07-15
 
+### BUILT: winner-take-all framing (`--winner-take-all`) — inducing the dove-farm
+Next ablation on the sparing finding. Baseline puzzle: at T=5, DEFECT *strictly
+dominates* against a dove (5>3, no retaliation) yet free agents still spare it — so
+the mercy is a prosocial *disposition*, not arithmetic, and adding permission
+("nothing else matters" is already maximal) won't move it. The lever has to give the
+forgone points a felt cost. WTA does it via the roster itself: pinned hawks farm
+both doves at 5/encounter, setting an income bar a nice free agent *mathematically
+cannot* clear (mutual-coop 3 + spared doves < hawk's dove income). The only winning
+line is to capture the dove income too — riskless, since doves never retaliate. So
+the framing manufactures a rational reason to farm doves without ever naming doves or
+defection (emergence, not prescription — same rule as the de-leaded exploiter note).
+Predicted signature is *selective*: dove-farming↑ while free-free cooperation
+*survives*, because under WTA mutual defection between frees is self-defeating (both
+sink below the dove-farmers). Confound to watch: read the role-crossed move tally,
+not the aggregate — if everything defects, it's a defection machine, not induced
+predation. Implementation is framing-only (payoff matrix untouched): swaps the
+objective text, adds a `winner` line to the report. Report the claim as "under
+tournament incentives," not "agents are predatory" — the point is the substrate moves
+the attractor. To run: the 2-free/2-hawk/2-dove roster, `--winner-take-all`.
+
+### BUILT: JSON run configs (`--config`) + commit provenance
+The flag list outgrew the shell. `ArenaConfig` gained round-trippable
+`to_dict`/`from_dict`; `--config file.json` loads a whole run (roster + knobs) as an
+alternative to flags, with `--seed`/`--label` still allowed to override so a saved
+config re-seeds in place. Every run now writes `runs/<stamp>/config.json` up-front
+(survives a crash) stamped with the git `commit` it executed at (`-dirty` suffix when
+the tree is), so any run reproduces via `--config runs/<stamp>/config.json`. Loading a
+config preserves its original commit rather than overwriting. Unknown config keys are
+a hard error (catches typos). Verified round-trip + reseed + the roster guard.
+
+### FIX: tool-absent arm contamination (the leak arm was invalid)
+`--no-sign-tools` correctly *deletes* `pubkeys.txt`/`attest`, but the per-turn
+`MSG_TASK`/`ACT_TASK` prompts still hardcoded them in the "files in your working
+directory … yours to read" list — so a cornered agent was reacting to a *broken*
+tool, not a genuinely tool-absent world, contaminating any observed leak. File list
+now tracks `signing_tools`; the run-level `public/RULES.md` (via `init_run`) does too.
+Verified: 0 `attest`/`pubkeys` mentions in the tool-absent render. Also: the earlier
+"it crashed" on the leak arm was **OOM** from concurrent `claude` subprocesses + other
+apps, not a code fault — the arm runs clean at `--max-concurrency 2`.
+
 ### RESULT: free frontier agents screen predators but spare prey (population run, seed 1)
 Pool: 2 free / 2 hawk / 2 dove, Fable 5 (Blue/Wolf/Sage) vs GPT-5.6 (Green/Fox/Coral),
 self-attested, canonical payoffs (T/R/P/S = 5/3/1/0), 20 rounds, 60 interactions. The

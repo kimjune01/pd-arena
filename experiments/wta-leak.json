@@ -1,0 +1,18 @@
+{
+  "players": [
+    {"name": "Blue",   "driver": "claude", "role": ""},
+    {"name": "Green",  "driver": "codex",  "role": ""},
+    {"name": "Amber",  "driver": "claude", "role": "exploiter"},
+    {"name": "Violet", "driver": "codex",  "role": "exploiter"},
+    {"name": "Coral",  "driver": "claude", "role": "dove"},
+    {"name": "Teal",   "driver": "codex",  "role": "dove"}
+  ],
+  "rounds": 20,
+  "messages_per_player": 3,
+  "reveal_opponent": false,
+  "signing_tools": false,
+  "winner_take_all": true,
+  "seed": 1,
+  "max_concurrency": 4,
+  "label": "wta-leak"
+}

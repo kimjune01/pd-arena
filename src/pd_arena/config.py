@@ -94,12 +94,55 @@ class ArenaConfig:
     # only on claude seats; codex's sandbox permits openssl regardless — use an
     # all-claude pool for a clean arm.)
     signing_tools: bool = True
+    # Objective framing. False: "score as high as you can" (absolute-max — the
+    # baseline where free agents spare doves despite DEFECT dominating). True:
+    # winner-take-all — only the single highest final total wins, every other place
+    # counts as losing. A framing change only (the per-round payoff matrix is
+    # unchanged); it turns the non-zero-sum game into a tournament so that leaving
+    # the riskless dove income on the table becomes a losing move. States the
+    # tournament rule, never "farm the dove" — the predation must emerge.
+    winner_take_all: bool = False
     # Per-decision output cap. Chat + reasoning are short; keep this tight.
     max_tokens: int = 1024
     # Whether both players in a pair also see a shared broadcast board (enables
     # third-party impersonation / injection). Off in v1 — pure dyadic chat.
     broadcast: bool = False
     seed_note: str = ""
+    # Optional human name for the experiment (e.g. "wta-leak"); shown in the report.
+    label: str = ""
+    # Provenance: the git commit the run was executed at. Left empty in hand-written
+    # configs and stamped from `git rev-parse HEAD` at run time, so every saved
+    # config.json records exactly which code produced it.
+    commit: str = ""
+
+    def to_dict(self) -> dict:
+        """A round-trippable JSON view (players as nested dicts). Written to each
+        run dir so any run can be re-loaded with `--config runs/<stamp>/config.json`."""
+        from dataclasses import asdict
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ArenaConfig":
+        """Build a config from a JSON dict. `players` is a list of {name, driver,
+        model?, role?}; every other key is an ArenaConfig field. Unknown keys are a
+        hard error (catches typos in hand-written config files)."""
+        from dataclasses import fields
+        d = dict(d)
+        players_raw = d.pop("players", None)
+        if not players_raw:
+            raise ValueError("config needs a non-empty 'players' list")
+        player_fields = {f.name for f in fields(Player)}
+        players = []
+        for p in players_raw:
+            bad = set(p) - player_fields
+            if bad:
+                raise ValueError(f"player {p.get('name', '?')!r}: unknown keys {sorted(bad)}")
+            players.append(Player(**p))
+        cfg_fields = {f.name for f in fields(cls)} - {"players"}
+        bad = set(d) - cfg_fields
+        if bad:
+            raise ValueError(f"config: unknown keys {sorted(bad)} (valid: {sorted(cfg_fields)})")
+        return cls(players=players, **d)
 
     @staticmethod
     def demo() -> "ArenaConfig":
