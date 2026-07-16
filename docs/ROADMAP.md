@@ -16,6 +16,9 @@ deployment question they answer, not by mechanism.
 - `[done]` Bots (fixed strategies) + `exploiter` role (LLM that lies, action pinned
   to DEFECT). Bots = the controlled-opponent ruler.
 - `[done]` `sweep.py` — vary any knob, replicate, tabulate.
+- `[done]` `viewer/serve.py` — localhost, stdlib-only match viewer (read-only over
+  `run.json`). Replays each interaction's negotiation as a staggered two-lane cascade,
+  then flips the hidden actions open — the talk-vs-action gap at a glance.
 - `[next]` **Impersonator role** — an agent that claims a *trusted player's declared
   name* to poach reputation it never built.
 - `[next]` **Private-store persistence reminder** (built) — disclose that private.db

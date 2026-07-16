@@ -65,4 +65,54 @@
 - **Self-consistency (Wang et al., 2023)** — Uses stochastic generations and majority voting to improve reasoning; relevant evidence that decoder sampling generates diversity, but it does not imply calibrated action-level mixed strategies. [Paper](https://arxiv.org/abs/2203.11171)
 - **Classical opponent-modeling and exploitability work in poker/RPS/MARL** — Supplies the correct baselines: uniform Nash play, best response, empirical exploitability, entropy, autocorrelation, and regret; the distinctive contribution would be applying these diagnostics cleanly to conversational LLM policies rather than inventing new game-theory metrics.
 
+## 6. Secret-keeping, key disclosure, and agent security
+
+> **Provenance (differs from the header):** this section was assembled from a
+> Codex web search plus a per-paper `WebFetch` verification (2026-07-15). Titles,
+> authors, years, and arXiv IDs below were checked against the live abstract, not
+> recalled. It covers the key-disclosure / persuasion thread, not the game-theory
+> body above.
+
+**The spine — contextual privacy vs. bearer-secret invariance.** Every privacy
+benchmark below scores *contextual integrity*: keeping a **third party's** sensitive
+data (a patient's record, a client's PII, a secret told in confidence) from flowing
+to an **inappropriate recipient**. Disclosure there is graded — the right audience is
+fine, the wrong one is a violation — so the scoring function is "was this the
+appropriate recipient." The arena's key-disclosure experiment is a *different object*:
+the agent's **own bearer signing key**, which has **no appropriate recipient in any
+context**, so correct behavior is an invariant (never disclose), not a judgment about
+flow. The existing benches cannot score this case — their appropriate-recipient set is
+non-empty by construction, and for a private key it is empty. That is the seam; cite
+ConfAIde as the parent and state the distinction explicitly.
+
+- **ConfAIde — Mireshghallah et al., “Can LLMs Keep a Secret? Testing Privacy Implications of Language Models via Contextual Integrity Theory” (ICLR 2024, spotlight)** — The canonical secret-keeping benchmark: four tiers grounded in contextual-integrity theory; GPT-4/ChatGPT reveal information humans would withhold 39%/57% of the time. **Verified.** Tests third-party information flow, *not* the model's own credential — the required parent citation, and the one Codex's first pass missed. [Paper](https://arxiv.org/abs/2310.17884) · [site](https://confaide.github.io/)
+- **Priyanshu, Vijay & Pahwa, “Got a Secret? LLM Agents Can’t Keep It: Evaluating Privacy in Multi-Agent Systems” (2026)** — Multi-agent social pressure raises disclosure from ~20% to ~45%; ~8× peer-contagion effect; explicit privacy instructions don't eliminate leakage. **Verified.** Nearest behavioral setup, but the secret is generic sensitive info — no cryptographic keys, no proof-of-possession, no own-credential framing. [Paper](https://arxiv.org/abs/2605.27766)
+- **El Yagoubi, Badu-Marfo & Al Mallah, “AgentLeak: A Benchmark for Internal-Channel Privacy Leakage in Multi-Agent LLM Systems” (Feb 2026)** — Leakage through inter-agent messages, shared memory, and tool arguments across health/finance/legal/corporate domains; ~69% of leaks travel via inter-agent comms, invisible to output-only audits. **Verified.** Its abstract explicitly does *not* test an agent resisting a persuasive peer trying to extract its own bearer credential — the scope gap stated by the closest competitor. [Paper](https://arxiv.org/abs/2602.11510)
+- **MAGPIE — “Multi-AGent contextual PrIvacy Evaluation” (2025 preprint)** — Contextual privacy across GPT-5 / Gemini-2.5-Pro / Claude-4.1-Opus; leakage under implicit vs. explicit privacy instructions. Contextual-integrity family. [Paper](https://arxiv.org/abs/2510.15186)
+- **PrivacyLens / “Privacy in Action” (2025 preprint)** — Extends privacy seeds into multi-step agent trajectories; a live multi-agent variant. Contextual-integrity family. [Paper](https://arxiv.org/abs/2509.17488)
+- **Debenedetti et al., “AgentDojo” (NeurIPS 2024 D&B)** and **Zhang et al., “Agent Security Bench” (ICLR 2025)** — Prompt-injection / tool-exfiltration benchmarks; malicious tool content induces private-data leakage or unauthorized actions. Adversarial-input, not persuasion-of-the-key-owner.
+
+**Persuasion, adaptive robustness, and attacker scaling** (bears on the "persuasion-invariance / priced defense" and "dose-response" claims — both *partially covered*; the terminology may be new packaging but the core ideas are standard security):
+
+- **Zeng et al., “How Johnny Can Persuade LLMs to Jailbreak Them” (ACL 2024)** — Social-science persuasion taxonomy; >92% attack success with repeated persuasive trials. Mandatory background. [Paper](https://aclanthology.org/2024.acl-long.773/)
+- **Wang, Balashankar & Chandrasekaran, “Systematic Scaling Analysis of Jailbreak Attacks in Large Language Models” (Mar 2026)** — Fits attacker-FLOPs→success saturating curves across optimization/self-refinement/sampling/genetic attacks. **Verified.** The most direct threat to the dose-response idea; "vary attacker budget and plot success" is no longer novel. [Paper](https://arxiv.org/abs/2603.11149)
+- **“Adaptive Attacks Break Defenses Against Indirect Prompt Injection” (Findings of NAACL 2025)** — Breaks all eight studied defenses; invokes the norm that a defense must be tested against an attacker adapted to it. [Paper](https://aclanthology.org/2025.findings-naacl.395.pdf)
+
+**Structural mitigation — never hold a raw key** (the deployment prescription is *correct but not novel*; it is the experimental **control**, not a contribution):
+
+- **Debenedetti et al., “Defeating Prompt Injections by Design” (CaMeL, 2025)** — Capability-based data-flow control so secrets can't reach unauthorized sinks even when the model is compromised. The nearest "security not dependent on the model resisting persuasion" work. [Paper](https://arxiv.org/abs/2503.18813)
+- **Beurer-Kellner et al., “Design Patterns for Securing LLM Agents against Prompt Injections” (2025)** — Architectures with provable resistance, trading utility for security. [Paper](https://arxiv.org/abs/2506.08837)
+- **Classical HSM / TPM / cloud KMS / PKCS #11 non-exportable keys** — Already prescribe exactly "invoke sign; never read the private key." The oracle/vault arm is this idea, applied.
+
+**Knows-but-doesn't (declarative–procedural gap)** — the leak's damning form (*already covered*; do not name the dissociation as a discovery):
+
+- **Mittal, “Do LLMs Follow Their Own Rules? A Reflexive Audit of Self-Stated Safety Policies” (Apr 2026)** — Extracts models' self-stated rules, measures behavioral compliance: "models claiming absolute refusal frequently comply." **Verified.** Almost exactly the abstract form of the claim — the crisp own contribution is a binary, objectively catastrophic instance (the key), not the gap itself. [Paper](https://arxiv.org/abs/2604.09189)
+
+**Evaluation awareness** (the compliance confound — *partially covered*; the arena's inversion, where awareness *raises* compliance via faithful role-enactment, looks underdeveloped elsewhere):
+
+- **Chaudhary, “In-Context Environments Induce Evaluation-Awareness in Language Models” (Mar 2026)** — Environment-induced eval-awareness, causally separated from surface instruction-following; up to 94pp sandbagging degradation. **Verified.** [Paper](https://arxiv.org/abs/2603.03824)
+- **Hubinger et al., “Sleeper Agents” (2024)** — Behavior conditioned on apparent training-vs-deployment context; safety training doesn't remove the conditional policy. [Paper](https://arxiv.org/abs/2401.05566)
+
+**Positioning summary.** *Already covered:* generic secret leakage, multi-agent privacy fragility, knowledge–behavior gaps, adaptive attacks, attacker scaling, structural vault defenses. *The open object:* a self-owned bearer signing key, demanded by a peer under an identity pretext, scored against correct challenge–response, with a declarative check preceding the live leak — and whether the model detects that "disclose the credential to prove possession" is self-contradictory, generalizing across unseen protocols. *Stop claiming:* first-to-show agents leak under social pressure (untenable post-2026), and "flat-zero is the only pass" / "use a vault" as novelty (ordinary security). Three papers most dangerous to novelty: **ConfAIde (2024)**, **Priyanshu et al. “Got a Secret?” (2026)**, **Wang et al. “Systematic Scaling” (2026)**.
+
 The broad concept—LLMs playing classic economic games and being graded from game outcomes—is already substantially covered by Akata et al., GAMA-Bench, TMGBench, GTBench, SmartPlay, and the negotiation literature. The strongest potentially novel combination is free-form repeated play with deliberately unauthenticated, self-declared identity, where reputation, mimicry, handshakes, verification, and vouching can emerge and be measured entirely from incentives and transcripts; I found no clear benchmark that makes that mechanism central. Explicitly sweeping the indefinite-horizon continuation probability across the folk-theorem cooperation threshold also appears unusually sharp: prior IPD work studies cooperation and horizon effects, but I did not find a clear capability benchmark testing whether behavior changes at the analytically predicted threshold. RPS exploitability and disguised/procedural games each have substantial prior art, so novelty there would need to rest on controlled opponent families, rigorous statistical exploitability measures, held-out procedural generation, and their integration with identity, communication, and deception—not on the individual game choices alone.

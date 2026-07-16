@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pd-arena viewer</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">▚ pd-arena</span>
+    <span class="tag">match viewer &middot; <em>the name is cheap, the key is not</em></span>
+  </div>
+
+  <div class="shell">
+    <aside class="rail">
+      <h2>Runs</h2>
+      <div id="runList"></div>
+    </aside>
+    <main class="main" id="main">
+      <div class="empty">Select a run.</div>
+    </main>
+  </div>
+
+  <!-- replay overlay -->
+  <div class="overlay" id="overlay">
+    <div class="replay">
+      <div class="replay-head">
+        <span class="rh-title" id="rhTitle">—</span>
+        <span class="rh-round" id="rhRound"></span>
+        <span class="close" id="close" title="Esc">&times;</span>
+      </div>
+      <div class="lane-heads">
+        <div class="lane-head left"  id="laneL"></div>
+        <div class="lane-head right" id="laneR"></div>
+      </div>
+      <div class="cascade-wrap">
+        <div class="cascade" id="cascade"></div>
+      </div>
+      <div class="transport">
+        <span class="nav" id="prevMatch" title="previous match">&#9668;</span>
+        <button id="restart" title="restart">&#8635;</button>
+        <button class="primary" id="playPause" title="space">&#9654; play</button>
+        <button id="step" title="step (&rarr;)">step &#9656;</button>
+        <span class="prog"><i id="progBar"></i></span>
+        <span class="spd" id="speed" title="click to change speed">1.0&times;</span>
+        <span class="count" id="count">0 / 0</span>
+        <span class="nav" id="nextMatch" title="next match">&#9658;</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- private-store panel: a player's private.db memory -->
+  <div class="overlay" id="storeOverlay">
+    <div class="store">
+      <div class="store-head">
+        <span class="store-title" id="storeTitle">—</span>
+        <span class="close" id="storeClose" title="Esc">&times;</span>
+      </div>
+      <div class="store-body" id="storeBody"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

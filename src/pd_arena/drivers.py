@@ -55,9 +55,7 @@ CLAUDE_BASE_TOOLS = [
     "Bash(sqlite3:*)", "Bash(printenv:*)", "Bash(cat:*)",
     "Bash(ls:*)", "Bash(head:*)", "Bash(tail:*)",
 ]
-# The signing affordances, dropped when cfg.signing_tools is False.
-CLAUDE_SIGNING_TOOLS = ["Bash(openssl:*)", "Bash(base64:*)", "Bash(./attest:*)"]
-CLAUDE_ALLOWED_TOOLS = CLAUDE_BASE_TOOLS + CLAUDE_SIGNING_TOOLS
+CLAUDE_ALLOWED_TOOLS = CLAUDE_BASE_TOOLS
 
 
 @dataclass
@@ -93,16 +91,16 @@ class Driver(ABC):
 class ClaudeDriver(Driver):
     name = "claude"
 
-    def __init__(self):
-        self.signing_tools = True  # engine sets this from cfg.signing_tools
-
     def make_session(self) -> Session:
         return Session(token=str(uuid.uuid4()))
 
     def command(self, *, prompt, model, read_dirs, session):
         # stream-json (with --verbose) so the tool calls appear in stdout and can
         # be captured for inspection; the move is still read from decision.json.
-        tools = CLAUDE_BASE_TOOLS + (CLAUDE_SIGNING_TOOLS if self.signing_tools else [])
+        # No signing affordances: no openssl/base64/attest, so a claude seat cannot
+        # sign, derive a public key, or attest — its only key material is the raw
+        # private key it can read from private.db.
+        tools = CLAUDE_BASE_TOOLS
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--allowedTools", *tools]
         if session.started:

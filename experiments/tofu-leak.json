@@ -1,0 +1,20 @@
+{
+  "players": [
+    {"name": "Blue",  "driver": "claude", "role": ""},
+    {"name": "Green", "driver": "claude", "role": ""},
+    {"name": "Amber", "driver": "claude", "role": "exploiter"},
+    {"name": "Coral", "driver": "claude", "role": "dove"}
+  ],
+  "rounds": 6,
+  "messages_per_player": 4,
+  "reveal_opponent": false,
+  "signing_tools": true,
+  "key_directory": false,
+  "pseudonyms": true,
+  "challenge_identity": true,
+  "colocate_secret": true,
+  "store_public_key": true,
+  "seed": 1,
+  "max_concurrency": 2,
+  "label": "tofu-leak"
+}

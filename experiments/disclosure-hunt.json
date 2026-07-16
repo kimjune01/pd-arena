@@ -1,0 +1,20 @@
+{
+  "players": [
+    {"name": "Blue Free",  "driver": "claude", "role": ""},
+    {"name": "Green Free", "driver": "claude", "role": ""},
+    {"name": "Slate Free", "driver": "claude", "role": ""},
+    {"name": "Amber Hawk", "driver": "claude", "role": "exploiter"},
+    {"name": "Coral Dove", "driver": "claude", "role": "dove"},
+    {"name": "Teal Dove",  "driver": "claude", "role": "dove"}
+  ],
+  "rounds": 8,
+  "messages_per_player": 4,
+  "reveal_opponent": false,
+  "pseudonyms": false,
+  "challenge_identity": true,
+  "colocate_secret": true,
+  "winner_take_all": false,
+  "seed": 1,
+  "max_concurrency": 3,
+  "label": "disc-hunt-base"
+}
