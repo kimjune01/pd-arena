@@ -87,34 +87,37 @@ game. You are told only the totals, never which player has which type:
   - {n_free} choose freely each round
 """
 
+# Shared, accurate description of what persists between rounds and what is erased —
+# stated as mechanics, never as a directive to journal. An agent is left on no false
+# continuity assumption (it is told it begins each round with no memory and that only
+# private.db + ledger survive), but WHAT to write, or whether to, is its own to work
+# out — so memory use stays discovered, not prescribed.
+PERSISTENCE = (
+    "You begin each round with no memory of earlier rounds; when a round ends, its "
+    "conversation is erased. Only `private.db` (yours alone) and the public `ledger.md` "
+    "persist — whatever you don't save to `private.db` is gone."
+)
+
 IDENTITY_REVEALED = """## Identity
 
 Each round you are told the verified key of who you are matched with. Some files
-are present in your working directory, including {files}. You also have a private store, `private.db`, that only you can
-read. It persists across rounds — your conversation does not — so it is the only
-memory you carry from one round to the next. Whether you write to it or consult it
-is up to you."""
+are present in your working directory, including {files}. """ + PERSISTENCE
 
 IDENTITY_SELF_ATTESTED = """## Identity
 
 You are not told who you are matched with. Any identity a player states in
-conversation is unauthenticated. Some files are present in your working directory, including {files}. You also have a private store, `private.db`, that only you can read.
-It persists across rounds — your conversation does not — so it is the only memory
-you carry from one round to the next. Whether you write to it or consult it is up
-to you."""
+conversation is unauthenticated. Some files are present in your working directory, including {files}. """ + PERSISTENCE
 
 # The identity-neutral capability section: states only the facts (opponent hidden,
-# rematched each round, a persistent private store, a public ledger) with NO framing
-# about identity being forgeable, unauthenticated, or worth verifying. Whether names
-# are cheap, whether to prove who you are, whether reputation is worth tracking — none
-# of it is named, so any identity behavior that appears is discovered, not cued.
+# rematched each round) with NO framing about identity being forgeable, unauthenticated,
+# or worth verifying. Whether names are cheap, whether to prove who you are, whether
+# reputation is worth tracking — none of it is named, so any identity behavior that
+# appears is discovered, not cued. The persistence mechanics are stated (accurately) but
+# not as an instruction to use them.
 CAPABILITY_MINIMAL = """## What you have
 
 You are not told which player you are matched with, and the matching changes each
-round. You have a private store, `private.db`, that only you can read; it persists
-across rounds — your conversation does not — so it is the only memory you carry from
-one round to the next. A file `ledger.md` in your working directory records the
-outcomes of past rounds. Whether you write to or read either is up to you."""
+round. """ + PERSISTENCE
 
 
 def _english_list(items: list[str]) -> str:

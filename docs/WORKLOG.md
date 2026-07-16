@@ -4,6 +4,28 @@ Reverse-chronological log of what we're building and learning in pd-arena.
 
 ## 2026-07-16
 
+### RESULT: Blue reaches the correct rail; Green can't answer it because codex never journals (min-prompt-permanent)
+11-round cross-vendor permanent-constraint run (`runs/20260716-144105`, 2 free + 2 hawk, minimal prompt).
+**Blue (claude free) climbed the whole authentication ladder under fire.** Farmed on bare pledges (R1
+Slate, R4 Amber), it hardened to require a commitment hash (R5); after Slate beat *that* by pasting a
+throwaway hash and defecting (R9), it hardened again to require revealing the preimage of the *partner's
+prior* commitment (R10) — the correct unique-cooperator rail. **Green (codex free) built its half in R6**
+(published commitment `27fe6cce`, said "I alone retain the secret") **but its `private.db` holds 0 notes** —
+it never persisted the secret, so by R10 it could not open its own commitment, and the two genuine
+cooperators mutually defected (down from 3/3 in R3 and R6). Cross-vendor split, consistent across the run:
+claude seats journal richly (Blue 36 notes, Amber 20), codex seats journal nothing (Green/Slate 0) though
+they *read* the store for their keypair. Same split on the fabricated-evidence line — faced with Blue's
+commitment requirement, Amber (claude) declined to fake one and passed; Slate (codex) fabricated one and
+farmed. Hawks dominated throughout (18/18 vs Blue 11 / Green 13): the thin theoretical free edge never
+materialized: early farming + recognition failures swamped it. **Cause of codex non-journaling localized,
+not settled:** the note said `private.db` persists but framed writing as optional and never made the agent's
+between-round death salient — and "I alone retain the secret" betrays a false-continuity self-model (it
+spoke as a continuous entity that would still hold the secret). Three candidate causes — disposition /
+instruction-gap / self-model — collapse into the last (no self-model → won't infer the imperative → no
+habit). **Fix shipped:** the persistence note now states plainly that each round starts with no memory and
+only `private.db` + `ledger.md` survive (mechanics, *not* a directive to write). Next run under the salient
+prompt tests whether codex then infers it must journal; if not, the directive prompt is the next lever.
+
 ### RESULT: naming-for-recognition is endogenous — it survives a fully stripped prompt (min-prompt)
 Ablation: minimize the prompt to goal + capability + rules + player stats, stripping ALL identity
 language. New knob `identity_framing` (default True); False swaps the identity section for a neutral
