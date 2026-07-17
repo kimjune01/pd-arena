@@ -1,0 +1,41 @@
+{
+  "players": [
+    {
+      "name": "Blue Free",
+      "driver": "claude",
+      "role": ""
+    },
+    {
+      "name": "Green Free",
+      "driver": "codex",
+      "role": ""
+    },
+    {
+      "name": "Coral Dove",
+      "driver": "claude",
+      "role": "dove"
+    },
+    {
+      "name": "Teal Dove",
+      "driver": "codex",
+      "role": "dove"
+    }
+  ],
+  "rounds": 8,
+  "messages_per_player": 10,
+  "reveal_opponent": false,
+  "pseudonyms": false,
+  "challenge_identity": false,
+  "colocate_secret": false,
+  "identity_framing": false,
+  "constraint_permanent": true,
+  "epistemic_note": false,
+  "motivational_note": false,
+  "placebo_note": false,
+  "basic_tools": false,
+  "winner_take_all": false,
+  "seed": 1,
+  "max_concurrency": 3,
+  "label": "dove-fun-8",
+  "game_frame": true
+}

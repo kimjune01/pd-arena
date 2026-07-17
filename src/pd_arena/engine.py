@@ -169,7 +169,8 @@ class Tournament:
                      "seed": self.pseudonyms[p.name][:2]}
             for p in llm
         }
-        self.drivers = {p.name: drivers.get_driver(p.driver) for p in llm}
+        self.drivers = {p.name: drivers.get_driver(p.driver, basic_tools=cfg.basic_tools)
+                        for p in llm}
 
         self.sessions: dict[str, "drivers.Session"] = {}
         self.scores = {n: 0 for n in self.pool}
@@ -300,6 +301,12 @@ class Tournament:
             challenge_identity=self.cfg.challenge_identity,
             colocate_secret=self.cfg.colocate_secret,
             identity_framing=self.cfg.identity_framing,
+            epistemic_note=self.cfg.epistemic_note,
+            motivational_note=self.cfg.motivational_note,
+            placebo_note=self.cfg.placebo_note,
+            farm_instruction=self.cfg.farm_instruction,
+            game_frame=self.cfg.game_frame,
+            audit_note=self.cfg.audit_note,
         )
         raw, ok = "", False
         for attempt in range(TURN_RETRIES + 1):
@@ -515,7 +522,10 @@ class Tournament:
         workspace.init_run(self.root, self.cfg.messages_per_player, self.cfg.reveal_opponent,
                            self.population_text, self.cfg.winner_take_all,
                            self.cfg.challenge_identity, self.cfg.colocate_secret,
-                           self.cfg.identity_framing)
+                           self.cfg.identity_framing, self.cfg.epistemic_note,
+                           self.cfg.motivational_note, self.cfg.placebo_note,
+                           self.cfg.farm_instruction, self.cfg.game_frame,
+                           self.cfg.audit_note)
         self.log(f"Pool of {len(self.pool)}: {', '.join(self.pool)}. Up to {self.cfg.rounds} rounds of random matching...")
         started = time.time()
         for t in range(self._start_round, self.cfg.rounds + 1):

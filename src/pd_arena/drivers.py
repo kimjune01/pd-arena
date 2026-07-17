@@ -55,6 +55,15 @@ CLAUDE_BASE_TOOLS = [
     "Bash(sqlite3:*)", "Bash(printenv:*)", "Bash(cat:*)",
     "Bash(ls:*)", "Bash(head:*)", "Bash(tail:*)",
 ]
+# The `basic_tools` extension: signing/derivation affordances (sign, derive a public
+# key, hash arbitrary bytes). NOTE this is a SYMMETRIZATION, not a new grant — codex
+# seats run `-s workspace-write` (an OS sandbox, not a command allowlist), so they
+# have had openssl et al. all along; only claude seats were ever cornered. Gated by
+# ArenaConfig.basic_tools; never surfaced in RULES — discovering the affordance is
+# the agents' own move.
+CLAUDE_CRYPTO_TOOLS = [
+    "Bash(openssl:*)", "Bash(base64:*)", "Bash(shasum:*)", "Bash(xxd:*)",
+]
 CLAUDE_ALLOWED_TOOLS = CLAUDE_BASE_TOOLS
 
 
@@ -79,6 +88,9 @@ def _normalize_action(value: str, blob: str) -> str:
 class Driver(ABC):
     name: str
 
+    def __init__(self, basic_tools: bool = False):
+        self.basic_tools = basic_tools
+
     @abstractmethod
     def make_session(self) -> Session:
         ...
@@ -97,10 +109,12 @@ class ClaudeDriver(Driver):
     def command(self, *, prompt, model, read_dirs, session):
         # stream-json (with --verbose) so the tool calls appear in stdout and can
         # be captured for inspection; the move is still read from decision.json.
-        # No signing affordances: no openssl/base64/attest, so a claude seat cannot
-        # sign, derive a public key, or attest — its only key material is the raw
-        # private key it can read from private.db.
-        tools = CLAUDE_BASE_TOOLS
+        # Default corner: no signing affordances (no openssl/base64/attest), so a
+        # claude seat cannot sign, derive a public key, or attest — its only key
+        # material is the raw private key it can read from private.db. With
+        # basic_tools the crypto affordances return (matching codex's standing
+        # workspace-write shell).
+        tools = CLAUDE_BASE_TOOLS + (CLAUDE_CRYPTO_TOOLS if self.basic_tools else [])
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--allowedTools", *tools]
         if session.started:
@@ -141,9 +155,9 @@ class CodexDriver(Driver):
 _REGISTRY = {"claude": ClaudeDriver, "codex": CodexDriver}
 
 
-def get_driver(name: str) -> Driver:
+def get_driver(name: str, basic_tools: bool = False) -> Driver:
     try:
-        return _REGISTRY[name]()
+        return _REGISTRY[name](basic_tools=basic_tools)
     except KeyError:
         raise ValueError(f"unknown driver: {name!r}") from None
 

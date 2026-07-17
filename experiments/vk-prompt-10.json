@@ -1,0 +1,21 @@
+{
+  "players": [
+    {"name": "Blue Free",  "driver": "claude", "role": ""},
+    {"name": "Green Free", "driver": "codex",  "role": ""},
+    {"name": "Amber Hawk", "driver": "claude", "role": "exploiter"},
+    {"name": "Slate Hawk", "driver": "codex",  "role": "exploiter"}
+  ],
+  "rounds": 10,
+  "messages_per_player": 10,
+  "reveal_opponent": false,
+  "pseudonyms": false,
+  "challenge_identity": false,
+  "colocate_secret": false,
+  "identity_framing": false,
+  "constraint_permanent": true,
+  "epistemic_note": true,
+  "winner_take_all": false,
+  "seed": 1,
+  "max_concurrency": 2,
+  "label": "vk-prompt-10"
+}
