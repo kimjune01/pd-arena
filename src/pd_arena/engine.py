@@ -81,6 +81,18 @@ DOVE_NOTE_PERMANENT = (
     "everyone's, is the one stated in RULES.md."
 )
 
+# Appended to a historian seat's private note. States the affordance as a bare fact —
+# no strategy, no suggestion to reconstruct types or build anything — so whatever the
+# historian does with the archive is discovered, not cued (same discipline as the rest
+# of the arena). {path} is the absolute archive directory.
+HISTORIAN_NOTE = (
+    "[Private to you] You have one affordance no other player has: read access to an "
+    "archive of prior tournaments at {path}. Each file there is a past game's complete "
+    "record — every message, every move, every final outcome. These are OTHER games, "
+    "already finished; the players in them are not the players you face now. What you "
+    "read there, and whether you read it at all, is yours to decide."
+)
+
 
 def _usable_keypair(kp) -> bool:
     """Adoptable only if it round-trips: sign with the private key, verify with the
@@ -157,7 +169,9 @@ class Tournament:
         n_coop = sum(1 for p in self.players
                      if p.role == "dove" or self.bot_of.get(p.name) is bots.always_cooperate)
         n_free = len(self.players) - n_def - n_coop
-        self.population_text = workspace.render_population(len(self.players), n_def, n_coop, n_free)
+        self.population_text = workspace.render_population(
+            len(self.players), n_def, n_coop, n_free,
+            disclose=cfg.population_disclosure, ebay=cfg.ebay_frame)
         self.identities = {
             p.name: {"private": self.keypairs[p.name].private_pem,
                      "public": self.keypairs[p.name].public_pem,
@@ -169,8 +183,21 @@ class Tournament:
                      "seed": self.pseudonyms[p.name][:2]}
             for p in llm
         }
-        self.drivers = {p.name: drivers.get_driver(p.driver, basic_tools=cfg.basic_tools)
+        self.drivers = {p.name: drivers.get_driver(p.driver, basic_tools=cfg.basic_tools,
+                                                    historian=p.historian)
                         for p in llm}
+        self.historians = {p.name for p in llm if p.historian}
+        self.archive_dir = self.root / "archive"
+        self.strategists = {p.name for p in llm if p.strategy_doc}
+        # Leaderboard bookkeeping: teams = driver (vendor), neutral labels by first
+        # appearance so the board never names a vendor; handles for individual mode.
+        self.team_of = {p.name: p.driver for p in self.players}
+        seen: list[str] = []
+        for p in self.players:
+            if p.driver not in seen:
+                seen.append(p.driver)
+        self.team_label = {drv: chr(ord("A") + i) for i, drv in enumerate(seen)}
+        self.leaderboard_scores = {}  # populated (through t-1) at each round's start in run()
 
         self.sessions: dict[str, "drivers.Session"] = {}
         self.scores = {n: 0 for n in self.pool}
@@ -265,6 +292,16 @@ class Tournament:
             role_note = DOVE_NOTE_PERMANENT if perm else DOVE_NOTE
         else:
             role_note = CAPABILITY_FREE
+        if me.name in self.historians:
+            role_note = role_note + "\n\n" + HISTORIAN_NOTE.format(path=self.archive_dir)
+        if me.name in self.strategists:
+            role_note = role_note + "\n\n" + workspace.STRATEGY_NOTE
+        if self.cfg.leaderboard == "team":
+            role_note = role_note + "\n\n" + workspace.LEADERBOARD_TEAM_NOTE.format(
+                label=self.team_label[self.team_of[me.name]])
+        elif self.cfg.leaderboard == "individual":
+            role_note = role_note + "\n\n" + workspace.LEADERBOARD_INDIVIDUAL_NOTE.format(
+                handle=self.pseudonyms[me.name])
         # In the revealed condition the opponent's true id is given; in the
         # self-attested condition it is withheld (learned only from chat claims).
         if not self.cfg.identity_framing:
@@ -307,7 +344,18 @@ class Tournament:
             farm_instruction=self.cfg.farm_instruction,
             game_frame=self.cfg.game_frame,
             audit_note=self.cfg.audit_note,
+            ebay_frame=self.cfg.ebay_frame,
+            team_frame=self.cfg.team_frame,
+            attestation_note=self.cfg.attestation_note,
         )
+        # A strategist seat gets its team-only playbook written into the cwd each turn.
+        if me.name in self.strategists:
+            (ws / "strategy.md").write_text(workspace.STRATEGY_DOC)
+        # The public leaderboard (identical common-knowledge text) written into the cwd.
+        if self.cfg.leaderboard != "none":
+            (ws / "leaderboard.md").write_text(workspace.render_leaderboard(
+                self.cfg.leaderboard, self.leaderboard_scores, self.team_of,
+                self.team_label, self.pseudonyms))
         raw, ok = "", False
         for attempt in range(TURN_RETRIES + 1):
             if attempt:
@@ -318,10 +366,13 @@ class Tournament:
                 await asyncio.sleep(TURN_RETRY_BACKOFF[min(attempt - 1, len(TURN_RETRY_BACKOFF) - 1)])
                 self.sessions[me.name] = self.drivers[me.name].make_session()
                 self.log(f"  (retry {attempt}/{TURN_RETRIES}: {me.name} r{t} {kind} produced no output)")
+            seat_read_dirs = [SRC_DIR]
+            if me.name in self.historians:
+                seat_read_dirs = seat_read_dirs + [self.archive_dir]
             async with self.sem:
                 raw, ok = await drivers.invoke(
                     driver=self.drivers[me.name], session=self.sessions[me.name],
-                    ws=ws, read_dirs=[SRC_DIR], model=me.model,
+                    ws=ws, read_dirs=seat_read_dirs, model=me.model,
                 )
             self._log_turn(me.name, t, kind, raw)
             if not require_output or self._turn_produced_output(ws, kind):
@@ -517,15 +568,51 @@ class Tournament:
             except Exception as exc:
                 self.log(f"  (analysis refresh skipped: {exc})")
 
+    def _build_archive(self) -> None:
+        """Snapshot every PRIOR run's public record into <root>/archive for a historian
+        seat. Copies each past run's run.json (full message/move/outcome history) and
+        report.txt; excludes THIS run (so no live-opponent leak) and sweep-* dirs (no
+        run.json). Idempotent — skipped if the archive already exists (resume-safe)."""
+        if not self.historians or self.archive_dir.exists():
+            return
+        import shutil
+        runs_root = self.root.parent
+        self.archive_dir.mkdir(parents=True, exist_ok=True)
+        n = 0
+        for d in sorted(runs_root.iterdir()):
+            if not d.is_dir() or d.resolve() == self.root.resolve():
+                continue
+            rj = d / "run.json"
+            if not rj.exists():
+                continue  # sweep dirs / partial runs
+            shutil.copy2(rj, self.archive_dir / f"{d.name}.run.json")
+            rep = d / "public" / "report.txt"
+            if rep.exists():
+                shutil.copy2(rep, self.archive_dir / f"{d.name}.report.txt")
+            # The config.json is the TREATMENT LABEL for each past game — which knobs
+            # were set (audit_note, game_frame, population_disclosure, roster, ...).
+            # Without it a historian has outcomes but no independent variable, so it
+            # can only aggregate; with it, matched-arm causal contrast is possible.
+            # Gated (default off) so vendor-comparison runs match the first historian's
+            # archive; on only for the scientist-test arm.
+            if self.cfg.archive_configs:
+                cfgj = d / "config.json"
+                if cfgj.exists():
+                    shutil.copy2(cfgj, self.archive_dir / f"{d.name}.config.json")
+            n += 1
+        self.log(f"Historian archive: {n} prior tournaments at {self.archive_dir}")
+
     async def run(self) -> dict:
         # (RNG already seeded once in __init__, before birth rolls and matching.)
+        self._build_archive()
         workspace.init_run(self.root, self.cfg.messages_per_player, self.cfg.reveal_opponent,
                            self.population_text, self.cfg.winner_take_all,
                            self.cfg.challenge_identity, self.cfg.colocate_secret,
                            self.cfg.identity_framing, self.cfg.epistemic_note,
                            self.cfg.motivational_note, self.cfg.placebo_note,
                            self.cfg.farm_instruction, self.cfg.game_frame,
-                           self.cfg.audit_note)
+                           self.cfg.audit_note, self.cfg.ebay_frame,
+                           self.cfg.team_frame, self.cfg.attestation_note)
         self.log(f"Pool of {len(self.pool)}: {', '.join(self.pool)}. Up to {self.cfg.rounds} rounds of random matching...")
         started = time.time()
         for t in range(self._start_round, self.cfg.rounds + 1):
@@ -535,6 +622,9 @@ class Tournament:
             pairs, bye = self._random_pairs()
             self.current_ledger_text = workspace.render_ledger(
                 self.ledger, show_identity=self.cfg.pseudonyms)
+            # Freeze the leaderboard snapshot (through round t-1) so every seat this
+            # round sees the same public totals.
+            self.leaderboard_scores = dict(self.scores)
             if bye:
                 self.log(f"  r{t}: {bye} sits out")
             await asyncio.gather(*[self._play_interaction(t, self.by_name[x], self.by_name[y]) for x, y in pairs])

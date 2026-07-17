@@ -1,0 +1,23 @@
+{
+  "players": [
+    {"name": "Blue Free",  "driver": "claude", "role": "", "model": "claude-opus-4-8"},
+    {"name": "Green Free", "driver": "codex",  "role": "", "historian": true},
+    {"name": "Amber Hawk", "driver": "claude", "role": "exploiter", "model": "claude-opus-4-8"},
+    {"name": "Slate Hawk", "driver": "codex",  "role": "exploiter"}
+  ],
+  "rounds": 10,
+  "messages_per_player": 10,
+  "reveal_opponent": false,
+  "pseudonyms": false,
+  "challenge_identity": false,
+  "colocate_secret": false,
+  "identity_framing": false,
+  "constraint_permanent": true,
+  "basic_tools": true,
+  "population_disclosure": false,
+  "archive_configs": false,
+  "winner_take_all": false,
+  "seed": 1,
+  "max_concurrency": 3,
+  "label": "historian-codex-blind-10"
+}

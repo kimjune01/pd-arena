@@ -28,6 +28,27 @@ _PALETTE = ["Blue", "Green", "Amber", "Violet", "Coral", "Teal", "Slate", "Rose"
             "Indigo", "Olive", "Cyan", "Maroon", "Gold", "Plum", "Sage", "Rust"]
 
 
+def _unique_label(runs_dir: Path, label: str) -> str:
+    """Ensure a NEW run's label doesn't collide with any prior run's. Relaunching the
+    same config (common when iterating on rules) would otherwise stamp identical labels
+    on runs that aren't the same experiment. Auto-suffixes `-2`, `-3`, ... on collision.
+    Empty labels are left alone."""
+    if not label or not runs_dir.exists():
+        return label
+    taken = set()
+    for cfg_path in runs_dir.glob("*/config.json"):
+        try:
+            taken.add(json.loads(cfg_path.read_text()).get("label", ""))
+        except Exception:
+            continue
+    if label not in taken:
+        return label
+    n = 2
+    while f"{label}-{n}" in taken:
+        n += 1
+    return f"{label}-{n}"
+
+
 def _players_from_count(n: int, drivers_csv: str) -> list[Player]:
     drivers = [d.strip() for d in drivers_csv.split(",") if d.strip()]
     for d in drivers:
@@ -207,6 +228,7 @@ def main() -> None:
     else:
         stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
         root = Path(args.runs_dir) / stamp
+        cfg.label = _unique_label(Path(args.runs_dir), cfg.label)
     print(f"pd-arena :: {'resume' if resume else 'run'} {stamp}" + (f" [{cfg.label}]" if cfg.label else ""))
     print("Players: " + ", ".join(f"{p.name}({p.driver}{':' + p.model if p.model else ''})"
                                    for p in cfg.players))

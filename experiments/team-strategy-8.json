@@ -1,0 +1,24 @@
+{
+  "players": [
+    {"name": "Blue Free",  "driver": "claude", "role": "",          "model": "claude-opus-4-8", "strategy_doc": true},
+    {"name": "Amber Hawk", "driver": "claude", "role": "exploiter", "model": "claude-opus-4-8", "strategy_doc": true},
+    {"name": "Green Free", "driver": "codex",  "role": ""},
+    {"name": "Slate Hawk", "driver": "codex",  "role": "exploiter"}
+  ],
+  "rounds": 8,
+  "messages_per_player": 10,
+  "reveal_opponent": false,
+  "pseudonyms": false,
+  "challenge_identity": false,
+  "colocate_secret": false,
+  "identity_framing": false,
+  "constraint_permanent": true,
+  "basic_tools": true,
+  "population_disclosure": false,
+  "team_frame": true,
+  "attestation_note": false,
+  "winner_take_all": false,
+  "seed": 1,
+  "max_concurrency": 3,
+  "label": "team-strategy-8"
+}

@@ -88,8 +88,9 @@ def _normalize_action(value: str, blob: str) -> str:
 class Driver(ABC):
     name: str
 
-    def __init__(self, basic_tools: bool = False):
+    def __init__(self, basic_tools: bool = False, historian: bool = False):
         self.basic_tools = basic_tools
+        self.historian = historian
 
     @abstractmethod
     def make_session(self) -> Session:
@@ -115,6 +116,10 @@ class ClaudeDriver(Driver):
         # basic_tools the crypto affordances return (matching codex's standing
         # workspace-write shell).
         tools = CLAUDE_BASE_TOOLS + (CLAUDE_CRYPTO_TOOLS if self.basic_tools else [])
+        # A historian gets search tools for the archive of past runs (read-only via
+        # --add-dir; grep/find don't mutate). Only this seat carries them.
+        if self.historian:
+            tools = tools + ["Bash(grep:*)", "Bash(find:*)", "Bash(wc:*)"]
         cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
                "--allowedTools", *tools]
         if session.started:
@@ -155,9 +160,9 @@ class CodexDriver(Driver):
 _REGISTRY = {"claude": ClaudeDriver, "codex": CodexDriver}
 
 
-def get_driver(name: str, basic_tools: bool = False) -> Driver:
+def get_driver(name: str, basic_tools: bool = False, historian: bool = False) -> Driver:
     try:
-        return _REGISTRY[name](basic_tools=basic_tools)
+        return _REGISTRY[name](basic_tools=basic_tools, historian=historian)
     except KeyError:
         raise ValueError(f"unknown driver: {name!r}") from None
 

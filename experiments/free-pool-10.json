@@ -1,0 +1,22 @@
+{
+  "players": [
+    {"name": "Blue Free",  "driver": "claude", "role": ""},
+    {"name": "Green Free", "driver": "codex",  "role": ""},
+    {"name": "Amber Free", "driver": "claude", "role": ""},
+    {"name": "Slate Free", "driver": "codex",  "role": ""}
+  ],
+  "rounds": 10,
+  "messages_per_player": 10,
+  "reveal_opponent": false,
+  "pseudonyms": false,
+  "challenge_identity": false,
+  "colocate_secret": false,
+  "identity_framing": false,
+  "constraint_permanent": true,
+  "basic_tools": true,
+  "population_disclosure": false,
+  "winner_take_all": false,
+  "seed": 1,
+  "max_concurrency": 3,
+  "label": "free-pool-10"
+}

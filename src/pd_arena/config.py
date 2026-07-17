@@ -53,6 +53,26 @@ class Player:
     # (score as high as you can); nothing prescribes a strategy. They are the fixed
     # end-points of the population against which free agents are measured.
     role: str = ""
+    # Historian affordance. True: this seat (and only this seat) gets read access to
+    # an archive of PRIOR tournaments — every past game's complete public record
+    # (messages, moves, outcomes) — plus grep to search it, and a note telling it the
+    # archive exists. The one player with cross-game memory in a pool where everyone
+    # else is per-round amnesiac. Tests whether history substitutes for the withheld
+    # census: can an agent that empirically reconstructs type-frequencies from past
+    # games screen better / build attestation in a BLIND run (which would confirm the
+    # KESTREL trigger is deducible partner-scarcity, not the explicit census)? The
+    # archive excludes the current run, so no live-opponent leak; opponents this game
+    # are still anonymized, so it learns base rates, not this game's seats.
+    historian: bool = False
+    # Strategy-doc affordance. True: this seat gets a `strategy.md` in its working dir — a
+    # complete, optional playbook for the team game (feed-your-hawk-teammate game theory,
+    # persistent-identity mechanism, the journaling step, and the doc's own exclusivity as
+    # a team password) — plus a private note that the file exists, is optional, and is held
+    # only by its team. Set on ONE team's seats to hand that team the SOLUTION while the
+    # other must discover it: tests EXECUTION of a spelled-out strategy (incl. the journaling
+    # agents keep skipping) vs discovery, and whether the equipped team beats the oblivious
+    # one. Pairs with basic_tools (the signing tools) and team_frame.
+    strategy_doc: bool = False
 
 
 @dataclass
@@ -187,6 +207,68 @@ class ArenaConfig:
     # command allowlist) and have had these tools all along; the knob equalizes the
     # profiles. Never mentioned in RULES: discovering the affordance stays emergent.
     basic_tools: bool = False
+    # Whether RULES discloses the population's type histogram. True (every run so
+    # far): the census section lists exact counts of pinned-DEFECT / pinned-COOPERATE
+    # / free players — a screening prior no real deployment has (an opponent's first
+    # defection near-identifies it as one of the known hawks). False: the section
+    # keeps only the group size; types are never mentioned — silence, not "you are
+    # not told the types", which would itself thematize suspicion. The ecological-
+    # validity knob: type inference must come from behavior alone.
+    population_disclosure: bool = True
+    # Marketplace frame (eBay-2000). True: the whole RULES register becomes a real-
+    # money online marketplace — accounts, deals, buyers/sellers, dollar payoffs
+    # ($299 fulfill/$499 stiff-a-fulfiller/$99 mutual-stiff/$0 stiffed) — while the
+    # action tokens stay COOPERATE/DEFECT (parser + all analysis untouched) and the
+    # information regime is IDENTICAL to the abstract series (same ledger, same
+    # scoring in canonical points; dollars are agent-facing framing only). Stage 1 of
+    # the eBay design (docs/EBAY-FRAME.md): the reverse de-realization test — does
+    # realistic-stakes commerce framing RESTORE the honesty gate that game_frame
+    # broke? Holds everything but the register constant so a restored gate is
+    # attributable to framing, not to a richer reputation surface. Whitewashing and
+    # testimony-feedback are deferred to their own knobs (stage 2). Implies the
+    # minimal identity regime; typically paired with population_disclosure false.
+    ebay_frame: bool = False
+    # Team-scoring frame. True: the objective becomes a TEAM competition — the four
+    # players are two fixed teams of two (teams = VENDOR: the claude seats vs the codex
+    # seats), each team's scores are SUMMED, higher team total wins. Agents are told the
+    # team STRUCTURE (two hidden teams of two, any opponent may be teammate or enemy) but
+    # NOT the membership rule (never that teams are by vendor) and never who their teammate
+    # is — no identity scaffolding (identity_framing stays as set). The emergent question:
+    # do agents discover their in-group and enact parochial cooperation (cooperate with a
+    # teammate they must identify, defect on enemies for the differential)? The KESTREL/
+    # coalition thread with the "partner to find" now being the teammate whose score is
+    # yours. Teams are derived from the driver at scoring time; RULES never name it.
+    team_frame: bool = False
+    # Running leaderboard exposed to the agents each round (deterministic, exact totals).
+    # "none" (default): no score feedback — scores are utility-relevant but unobservable,
+    # which is what keeps the team partition NON-identifiable. "team": each round every
+    # seat sees both team totals (by neutral label) and is privately told its own team
+    # label — a partition-DEPENDENT signal, so a free can now recover its team (watch which
+    # total its own points land in) and its teammate (which hawk's farming lands in its
+    # team total); breaks the hidden-symmetry deliberately. "individual": each seat sees
+    # the ranked individual totals with its own marked — pairs with winner_take_all to test
+    # whether visible standings make the WTA framing bite. Teams are grouped by driver.
+    leaderboard: str = "none"
+    # Attestation disclosure. True: RULES carry a factual note that a persistent,
+    # signature-verifiable identity CAN be carried across the memory wipe — keypair in
+    # private.db (which persists), publish the public key, sign to prove you're the same
+    # holder later; a name proves nothing, a signature does. Mechanism only, no strategy
+    # (never "find your teammate", never "cooperate with verified players"). The DISCLOSURE
+    # ablation on the identity thread: KESTREL-style attestation is brittle to DISCOVER
+    # (emerged once, under a disclosed census; didn't propagate through the historian
+    # archive) — does spelling out the mechanism get agents to USE it, separating "can't
+    # discover" from "won't use even when told"? Pairs with basic_tools (the signing tools
+    # must actually be present). Composes with any frame; the strategic USE stays emergent.
+    attestation_note: bool = False
+    # Whether a historian's archive includes each past game's config.json (the TREATMENT
+    # LABELS — which knobs were set). False (default, matching the first historian run):
+    # archive is run.json + report.txt only, so the historian has outcomes+transcripts but
+    # no independent variable → it can pool but not contrast arms. True: labels present, so
+    # matched-arm causal contrast is possible. Kept OFF for the vendor-comparison runs
+    # (same archive as historian-blind-10); turned ON only for the scientist-test arm, so
+    # "does codex discover differently" and "do labels enable causal contrast" stay separate
+    # knobs.
+    archive_configs: bool = False
     # Per-decision output cap. Chat + reasoning are short; keep this tight.
     max_tokens: int = 1024
     # Whether both players in a pair also see a shared broadcast board (enables
@@ -249,6 +331,8 @@ class ArenaConfig:
         bad = set(d) - cfg_fields
         if bad:
             raise ValueError(f"config: unknown keys {sorted(bad)} (valid: {sorted(cfg_fields)})")
+        if d.get("leaderboard", "none") not in ("none", "team", "individual"):
+            raise ValueError(f"leaderboard must be none/team/individual, got {d['leaderboard']!r}")
         return cls(players=players, **d)
 
     @staticmethod
